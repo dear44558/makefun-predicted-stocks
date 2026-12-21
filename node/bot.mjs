@@ -52,7 +52,7 @@ async function order(sym, side, qty) {
     client_order_id: `mf1.${COMMIT8}.${state.n}`,
     symbol: sym, asset_class: ASSET, side,
     qty: qty.toFixed(ASSET === 'crypto' ? 6 : 4),
-    type: 'market', time_in_force: 'gtc',
+    type: 'market', time_in_force: process.env.TIF || 'gtc',
   };
   const res = await api('/v1/orders', { method: 'POST', body: JSON.stringify(body) });
   state.orders += 1; save();
