@@ -80,7 +80,7 @@ async function tick() {
 
   // Flatten shortly before the deadline to lock in and cut variance.
   if (now > END - 10 * 60 * 1000) {
-    for (const s of SYMBOLS) if ((pos[s] || 0) > 0) await order(s, 'sell', pos[s]);
+    for (const s of SYMBOLS) { let left = pos[s] || 0; while (left > 0) { const q = Math.min(left, 400 / prices[s]); try { await order(s, 'sell', q); } catch (e) { log(`flatten error ${s}: ${e.message}`); break; } left -= q; } }
     log('flattened; exiting');
     process.exit(0);
   }
@@ -91,8 +91,12 @@ async function tick() {
     const target = equity * FRAC * tilt;
     const current = (pos[s] || 0) * prices[s];
     const diff = target - current;
-    if (Math.abs(diff) > Math.max(150, target * 0.15)) {
-      await order(s, diff > 0 ? 'buy' : 'sell', Math.abs(diff) / prices[s]);
+    if (Math.abs(diff) > Math.max(120, target * 0.15)) {
+      // Cap each order at $400: the venue refuses orders above 10% of the
+      // symbol's last-minute traded volume, so build positions in slices.
+      const slice = Math.sign(diff) * Math.min(Math.abs(diff), 400);
+      try { await order(s, slice > 0 ? 'buy' : 'sell', Math.abs(slice) / prices[s]); }
+      catch (e) { log(`order error ${s}: ${e.message}`); }
     }
   }
 
@@ -101,7 +105,7 @@ async function tick() {
   if (state.orders < 12 && remaining < 6 * 3600 * 1000) {
     const s = SYMBOLS[0];
     const held = (pos[s] || 0) * prices[s];
-    await order(s, held > 600 ? 'sell' : 'buy', 250 / prices[s]);
+    try { await order(s, held > 600 ? 'sell' : 'buy', 200 / prices[s]); } catch (e) { log(`churn error: ${e.message}`); }
   }
 }
 
